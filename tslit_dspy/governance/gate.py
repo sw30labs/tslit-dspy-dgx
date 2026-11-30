@@ -20,6 +20,10 @@ Env (same names as the ar port):
   GOVERNANCE_LIVE=1        → live Jev via AI Gateway
   GOVERNANCE_CANVAS_PATH   → override 12-rule disagg canvas
   GOVERNANCE_COMPILER_PATH → override ODC governance-compiler root (PYTHONPATH)
+  ODC_ROOT                 → ODC checkout root; default compiler root is
+                             $ODC_ROOT/governance-compiler, else
+                             ~/REPOS/odc-orchestration-design-canvas/...,
+                             else a sibling checkout next to this repo
 """
 
 from __future__ import annotations
@@ -35,9 +39,29 @@ _DEFAULT_GOVERNANCE_CANVAS = (
     "tslit-dspy-detection-pipeline-canvas.disaggregated-v0.json"
 )
 
-_DEFAULT_COMPILER_ROOT = (
-    "/Users/spider/REPOS/odc-orchestration-design-canvas/governance-compiler"
-)
+_COMPILER_REL = Path("odc-orchestration-design-canvas") / "governance-compiler"
+
+
+def _default_compiler_root() -> str:
+    """Portable default: first existing ODC governance-compiler root.
+
+    Order: $ODC_ROOT/governance-compiler, ~/REPOS/<odc>/governance-compiler,
+    then a sibling checkout next to this repo. Works on the Mac and on the
+    Sparks (same layout under the user's home). Empty string if none exist.
+    """
+    candidates: list[Path] = []
+    odc_root = os.environ.get("ODC_ROOT")
+    if odc_root:
+        candidates.append(Path(odc_root).expanduser() / "governance-compiler")
+    candidates.append(Path.home() / "REPOS" / _COMPILER_REL)
+    candidates.append(Path(__file__).resolve().parents[3] / _COMPILER_REL)
+    for c in candidates:
+        if c.is_dir():
+            return str(c)
+    return ""
+
+
+_DEFAULT_COMPILER_ROOT = _default_compiler_root()
 
 
 class GovernanceBlocked(RuntimeError):
@@ -65,7 +89,8 @@ def _governance_canvas_path() -> str:
 
 
 def _ensure_compiler_on_path() -> None:
-    root = os.environ.get("GOVERNANCE_COMPILER_PATH") or _DEFAULT_COMPILER_ROOT
+    env_root = os.environ.get("GOVERNANCE_COMPILER_PATH")
+    root = str(Path(env_root).expanduser()) if env_root else _DEFAULT_COMPILER_ROOT
     if root and root not in sys.path and Path(root).is_dir():
         sys.path.insert(0, root)
 
