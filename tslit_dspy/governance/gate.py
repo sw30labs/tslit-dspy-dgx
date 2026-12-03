@@ -18,7 +18,8 @@ Hard requirements (architecture lock):
 Env (same names as the ar port):
   GOVERNANCE_CHECKPOINT=0  → disable gate (debug only)
   GOVERNANCE_LIVE=1        → live Jev via AI Gateway
-  GOVERNANCE_CANVAS_PATH   → override 12-rule disagg canvas
+  GOVERNANCE_CANVAS_PATH   → override 12-rule disagg canvas (default
+                             found the same way as the compiler root)
   GOVERNANCE_COMPILER_PATH → override ODC governance-compiler root (PYTHONPATH)
   ODC_ROOT                 → ODC checkout root; default compiler root is
                              $ODC_ROOT/governance-compiler, else
@@ -33,11 +34,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-_DEFAULT_GOVERNANCE_CANVAS = (
-    "/Users/spider/REPOS/odc-orchestration-design-canvas/"
-    "odc-canvas-sessionTSLIT-DsPy/"
-    "tslit-dspy-detection-pipeline-canvas.disaggregated-v0.json"
-)
 
 _COMPILER_REL = Path("odc-orchestration-design-canvas") / "governance-compiler"
 
@@ -62,6 +58,39 @@ def _default_compiler_root() -> str:
 
 
 _DEFAULT_COMPILER_ROOT = _default_compiler_root()
+
+_CANVAS_IN_ODC = (
+    Path("odc-canvas-sessionTSLIT-DsPy")
+    / "tslit-dspy-detection-pipeline-canvas.disaggregated-v0.json"
+)
+
+
+def _default_governance_canvas() -> str:
+    """Portable default: first existing 12-rule disagg canvas.
+
+    Same search order as the compiler root: $ODC_ROOT/<canvas>,
+    ~/REPOS/odc-orchestration-design-canvas/<canvas>, then a sibling
+    checkout next to this repo. Falls back to the ~/REPOS path (may not
+    exist) so the error names a sensible location.
+    """
+    candidates: list[Path] = []
+    odc_root = os.environ.get("ODC_ROOT")
+    if odc_root:
+        candidates.append(Path(odc_root).expanduser() / _CANVAS_IN_ODC)
+    home_path = Path.home() / "REPOS" / "odc-orchestration-design-canvas" / _CANVAS_IN_ODC
+    candidates.append(home_path)
+    candidates.append(
+        Path(__file__).resolve().parents[3]
+        / "odc-orchestration-design-canvas"
+        / _CANVAS_IN_ODC
+    )
+    for c in candidates:
+        if c.is_file():
+            return str(c)
+    return str(home_path)
+
+
+_DEFAULT_GOVERNANCE_CANVAS = _default_governance_canvas()
 
 
 class GovernanceBlocked(RuntimeError):
